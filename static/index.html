@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>QueueCare Clinic System</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 720px;
+            margin: 30px auto;
+            padding: 0 16px;
+        }
+
+        .card {
+            border: 1px solid #ccc;
+            padding: 16px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+        }
+
+        input,
+        select,
+        button {
+            display: block;
+            width: 100%;
+            margin: 8px 0 14px;
+            padding: 8px;
+            box-sizing: border-box;
+        }
+
+        button {
+            cursor: pointer;
+            background: #1e6091;
+            color: white;
+            border: none;
+            border-radius: 4px;
+        }
+
+        button.danger {
+            background: #b51717;
+        }
+
+        button.secondary {
+            background: #4a5568;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .error {
+            color: #b51717;
+            font-weight: bold;
+        }
+
+        .success {
+            color: #1b7a3d;
+            font-weight: bold;
+        }
+
+        .appt-item {
+            border-bottom: 1px solid #eee;
+            padding: 10px 0;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>QueueCare Clinic Appointment System</h1>
+
+    <div id="auth-section" class="card">
+        <h2>Register</h2>
+        <input data-testid="reg-name" id="reg-name" placeholder="Full Name" />
+        <input data-testid="reg-email" id="reg-email" placeholder="Email" />
+        <input data-testid="reg-password" id="reg-password" type="password" placeholder="Password" />
+        <select data-testid="reg-role" id="reg-role">
+            <option value="patient">Patient</option>
+            <option value="staff">Staff</option>
+        </select>
+        <button data-testid="reg-submit" onclick="registerUser()">Register</button>
+
+        <h2>Login</h2>
+        <form onsubmit="event.preventDefault(); loginUser();">
+            <input data-testid="login-email" id="login-email" placeholder="Email" />
+            <input data-testid="login-password" id="login-password" type="password" placeholder="Password" />
+            <button data-testid="login-submit" type="submit">Login</button>
+        </form>
+        <p data-testid="auth-message" id="auth-message"></p>
+    </div>
+
+    <div id="dashboard-section" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 data-testid="welcome-banner" id="welcome-banner">Dashboard</h2>
+            <button data-testid="logout-btn" class="secondary" style="width:auto;"
+                onclick="logoutUser()">Logout</button>
+        </div>
+
+        <div id="booking-box">
+            <h3>Book Appointment</h3>
+            <form onsubmit="event.preventDefault(); createAppointment();">
+                <input data-testid="appt-date" id="appt-date" placeholder="DD-MM-YYYY" />
+                <input data-testid="appt-reason" id="appt-reason" placeholder="Reason for visit" />
+                <input data-testid="appt-doctor" id="appt-doctor" placeholder="Doctor name" />
+                <button data-testid="appt-submit" type="submit">Book Appointment</button>
+            </form>
+            <p data-testid="booking-message" id="booking-message"></p>
+        </div>
+
+        <h3>Appointments</h3>
+        <div data-testid="appointments-list" id="appointments-list"></div>
+    </div>
+
+    <script>
+        let token = "";
+        let currentRole = "";
+
+        function showMsg(id, text, isError) {
+            const el = document.getElementById(id);
+            el.textContent = text;
+            el.className = isError ? "error" : "success";
+        }
+
+        async function registerUser() {
+            const name = document.getElementById("reg-name").value.trim();
+            const email = document.getElementById("reg-email").value.trim();
+            const password = document.getElementById("reg-password").value;
+            const role = document.getElementById("reg-role").value;
+
+            if (!name || !email || !password) {
+                showMsg("auth-message", "All registration fields are required", true);
+                return;
+            }
+
+            const res = await fetch("/register", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, email, password, role })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showMsg("auth-message", data.detail || "Registration failed", true);
+                return;
+            }
+            showMsg("auth-message", "Registered! Please log in.", false);
+        }
+
+        async function loginUser() {
+            const email = document.getElementById("login-email").value.trim();
+            const password = document.getElementById("login-password").value;
+
+            if (!email || !password) {
+                showMsg("auth-message", "Email and password are required", true);
+                return;
+            }
+
+            const res = await fetch("/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email, password })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showMsg("auth-message", data.detail || "Invalid credentials", true);
+                return;
+            }
+
+            token = data.access_token;
+            currentRole = data.role;
+            document.getElementById("auth-section").classList.add("hidden");
+            document.getElementById("dashboard-section").classList.remove("hidden");
+            document.getElementById("welcome-banner").textContent = `Welcome, ${data.name} (${data.role})`;
+            loadAppointments();
+        }
+
+        function logoutUser() {
+            token = "";
+            currentRole = "";
+            document.getElementById("dashboard-section").classList.add("hidden");
+            document.getElementById("auth-section").classList.remove("hidden");
+            showMsg("auth-message", "", false);
+        }
+
+        async function createAppointment() {
+            const date = document.getElementById("appt-date").value.trim();
+            const reason = document.getElementById("appt-reason").value.trim();
+            const doctor = document.getElementById("appt-doctor").value.trim();
+
+            if (!date || !reason || !doctor) {
+                showMsg("booking-message", "All appointment fields are required", true);
+                return;
+            }
+
+            const res = await fetch("/appointments", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
+                },
+                body: JSON.stringify({ date, reason, doctor })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showMsg("booking-message", data.detail || "Booking failed", true);
+                return;
+            }
+
+            showMsg("booking-message", `Booked! Queue #${data.queue_number}`, false);
+            document.getElementById("appt-date").value = "";
+            document.getElementById("appt-reason").value = "";
+            document.getElementById("appt-doctor").value = "";
+            loadAppointments();
+        }
+
+        async function cancelAppointment(id) {
+            await fetch(`/appointments/${id}`, {
+                method: "DELETE",
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            loadAppointments();
+        }
+
+        async function updateReason(id) {
+            const newReason = document.getElementById(`edit-reason-${id}`).value.trim();
+            if (!newReason) return;
+            await fetch(`/appointments/${id}`, {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
+                },
+                body: JSON.stringify({ reason: newReason })
+            });
+            loadAppointments();
+        }
+
+        async function serveAppointment(id) {
+            await fetch(`/appointments/${id}/serve`, {
+                method: "PATCH",
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            loadAppointments();
+        }
+
+        async function loadAppointments() {
+            const res = await fetch("/appointments", {
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            const list = await res.json();
+            const container = document.getElementById("appointments-list");
+            container.innerHTML = "";
+
+            list.forEach(appt => {
+                const div = document.createElement("div");
+                div.className = "appt-item";
+                div.setAttribute("data-testid", `appt-card-${appt.id}`);
+                div.innerHTML = `
+          <p><strong>Queue #${appt.queue_number}</strong> | ${appt.date} | Dr. ${appt.doctor}</p>
+          <p data-testid="appt-reason-text-${appt.id}">Reason: ${appt.reason}</p>
+          <p data-testid="appt-status-${appt.id}">Status: ${appt.status}</p>
+          ${appt.status === "scheduled" ? `
+            <input data-testid="edit-input-${appt.id}" id="edit-reason-${appt.id}" placeholder="New reason" />
+            <button data-testid="edit-btn-${appt.id}" class="secondary" onclick="updateReason(${appt.id})">Update Reason</button>
+            <button data-testid="cancel-btn-${appt.id}" class="danger" onclick="cancelAppointment(${appt.id})">Cancel Appointment</button>
+          ` : ""}
+          ${currentRole === "staff" && appt.status === "scheduled" ? `
+            <button data-testid="serve-btn-${appt.id}" onclick="serveAppointment(${appt.id})">Mark Served</button>
+          ` : ""}
+        `;
+                container.appendChild(div);
+            });
+        }
+    </script>
+</body>
+
+</html>

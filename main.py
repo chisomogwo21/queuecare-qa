@@ -5,8 +5,14 @@ from fastapi import FastAPI, HTTPException, Header, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from fastapi.responses import FileResponse
 
 app = FastAPI(title="QueueCare API")
+
+@app.get("/")
+def serve_ui():
+    return FileResponse("static/index.html")
+
 
 users = []
 tokens = {}
